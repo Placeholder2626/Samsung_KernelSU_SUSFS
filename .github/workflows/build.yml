@@ -1,7 +1,7 @@
 name: Kernel Build Process
 permissions:
   contents: write
-  actions: write 
+  actions: write
 
 on:
   workflow_call:
@@ -59,7 +59,7 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
-       
+
       - name: Store branch as env variable
         run: BRANCH=${{ inputs.branch }} && echo "BRANCH=$BRANCH" >> $GITHUB_ENV
 
@@ -68,15 +68,15 @@ jobs:
 
       - name: Store LTO as env variable
         run: |
-         if [[ $KERNEL_VER != 6.6 ]]; then
-          BUILD_LTO=${{ inputs.lto }} && echo "BUILD_LTO=$BUILD_LTO" >> $GITHUB_ENV
-         else
-          BUILD_LTO="default" && echo "BUILD_LTO=$BUILD_LTO" >> $GITHUB_ENV
-         fi
-        
+          if [[ $KERNEL_VER != 6.6 ]]; then
+            BUILD_LTO=${{ inputs.lto }} && echo "BUILD_LTO=$BUILD_LTO" >> $GITHUB_ENV
+          else
+            BUILD_LTO="default" && echo "BUILD_LTO=$BUILD_LTO" >> $GITHUB_ENV
+          fi
+
       - name: Free Disk Space
         if: true
-        uses: endersonmenezes/free-disk-space@v3  # Use @main for latest, @v3 for stable
+        uses: endersonmenezes/free-disk-space@v3
         with:
           remove_android: true
           remove_dotnet: true
@@ -86,37 +86,32 @@ jobs:
           remove_packages: "azure-cli google-cloud-cli microsoft-edge-stable google-chrome-stable firefox postgresql* temurin-* *llvm* mysql* dotnet-sdk-*"
           remove_packages_one_command: true
           remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell /usr/local/julia /usr/local/aws-cli /usr/local/aws-sam-cli /usr/share/gradle"
-          rm_cmd: "rmz"  # Use 'rmz' for faster deletion (default: 'rm')
-          rmz_version: "3.1.1"  # Required when rm_cmd is 'rmz'
+          rm_cmd: "rmz"
+          rmz_version: "3.1.1"
           testing: false
 
       - name: Setup more Swap (for LTO)
-        uses: pierotofy/set-swap-space@master # or thejerrybao/setup-swap-space@v1
+        uses: pierotofy/set-swap-space@master
         with:
-          swap-size-gb: 25          # 10-24 GB is common for heavy LTO
-        # swap-space-path: /mnt/swapfile   # optional
-        
+          swap-size-gb: 25
+
       - name: Set CONFIG Environment Variable
         run: |
-          # Set CONFIG dynamically based on inputs values
           CONFIG="${BRANCH}-${ANDROID_VER}_${KERNEL_VER}"
-
-          # Set CONFIG as an environment variable for future steps
           echo "CONFIG=$CONFIG" >> $GITHUB_ENV
 
       - name: dependencies
         uses: ./.github/actions/dependencies
-          
+
       - name: Download Kernel
         uses: ./.github/actions/clone-kernel
-            
+
       - name: Set Path Environment Variables
         uses: ./.github/actions/env-variables
-          
+
       - name: Extract all tar.xz files and delete them
         run: |
           cd "$CONFIG"
-
           find . -type f -name '*.tar.xz' -print0 | while IFS= read -r -d '' file; do
             echo "Extracting $file"
             tar -xf "$file"
@@ -128,7 +123,7 @@ jobs:
         uses: ./.github/actions/ksun
         with:
           susfs: ${{ inputs.susfs }}
-        
+
       - name: Add SUSFS
         if: inputs.susfs == 'true'
         uses: ./.github/actions/susfs-patches
@@ -152,7 +147,7 @@ jobs:
       - name: Add ntsync
         if: inputs.ntsync == 'true'
         uses: ./.github/actions/ntsync
-        
+
       - name: Add bbrv3
         if: inputs.bbrv3 == 'true'
         uses: ./.github/actions/bbrv3
@@ -169,41 +164,37 @@ jobs:
         if: inputs.optimization == 'true' && !startsWith(env.BRANCH, 'SM-S711')
         uses: ./.github/actions/optimization
 
-#      - name: Fix WiFi and Bluetooth on Samsung 6.6 GKI devices
-#        if: ${{ env.KERNEL_VER == '6.6' }}
-#        uses: ./.github/actions/6.6-fix
-
       - name: Set Kernel Configuration Variables
         uses: ./.github/actions/configs
-         
+
       - name: Change Kernel Name and clean dirty
         uses: ./.github/actions/kernel-name
 
       - name: remove protected exports
         uses: ./.github/actions/abi-export
-        
+
       - name: Set file name
         uses: ./.github/actions/file-name
         with:
-         ksun: ${{ inputs.ksun }}
-         susfs: ${{ inputs.susfs }}
-         nomount: ${{ inputs.nomount }}
-         bbg: ${{ inputs.bbg }}
-         bbrv3: ${{ inputs.bbrv3 }}
-         droidspaces: ${{ inputs.droidspace }}
-         ntsync: ${{ inputs.ntsync }}
-         ipv6_nat: ${{ inputs.ipv6_nat }}
-         ttl: ${{ inputs.ttl }}
-         unicodefix: ${{ inputs.unicodefix }}
+          ksun: ${{ inputs.ksun }}
+          susfs: ${{ inputs.susfs }}
+          nomount: ${{ inputs.nomount }}
+          bbg: ${{ inputs.bbg }}
+          bbrv3: ${{ inputs.bbrv3 }}
+          droidspaces: ${{ inputs.droidspace }}
+          ntsync: ${{ inputs.ntsync }}
+          ipv6_nat: ${{ inputs.ipv6_nat }}
+          ttl: ${{ inputs.ttl }}
+          unicodefix: ${{ inputs.unicodefix }}
 
       - name: configure LTO
         uses: ./.github/actions/lto
-        
+
       - name: Build
         uses: ./.github/actions/build
         with:
-         build_type: ${{ inputs.build_type }}
-          
+          build_type: ${{ inputs.build_type }}
+
       - name: Prepare AnyKernel3
         uses: ./.github/actions/ak3zip-prep
 
@@ -215,7 +206,29 @@ jobs:
           path: |
             ./AnyKernel3/**
           compression-level: 9
-      
+
+      - name: Repack Stock boot.img with Built Kernel
+        run: |
+          mkdir -p repack
+          curl -fL -o magiskboot.apk "https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk"
+          unzip -j magiskboot.apk lib/x86_64/libmagiskboot.so -d repack
+          mv repack/libmagiskboot.so repack/magiskboot
+          chmod +x repack/magiskboot
+          curl -fL -o repack/boot.img "https://github.com/Placeholder2626/Samsung_KernelSU_SUSFS/releases/download/stock/boot.img"
+          cp AnyKernel3/Image repack/Image
+          cd repack
+          ./magiskboot unpack boot.img
+          cp -f Image kernel
+          ./magiskboot repack boot.img new-boot.img
+          mv new-boot.img "$GITHUB_WORKSPACE/boot.img"
+
+      - name: Upload Repacked boot.img
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.FILE_NAME }}-boot-img
+          path: ./boot.img
+          compression-level: 9
+
       - name: Scan and collect patch rejects
         if: ${{ always() }}
         run: |
@@ -223,19 +236,16 @@ jobs:
           CONFIG_DIR="$CONFIG"
           REJECTS_DIR="$GITHUB_WORKSPACE/patch-rejects"
           mkdir -p "$REJECTS_DIR"
-          # Find all .rej files under the configuration directory
           mapfile -t REJS < <(find "$CONFIG_DIR" -type f -name '*.rej')
           REJ_COUNT=${#REJS[@]}
           echo "Found $REJ_COUNT .rej files under $CONFIG_DIR"
           echo "REJ_COUNT=$REJ_COUNT" >> $GITHUB_ENV
           if [ "$REJ_COUNT" -gt 0 ]; then
             for REJ in "${REJS[@]}"; do
-              # Relative path from $CONFIG
               REL="${REJ#"$CONFIG_DIR"/}"
               DEST="$REJECTS_DIR/$REL"
               mkdir -p "$(dirname "$DEST")"
               cp "$REJ" "$DEST"
-              # Copy the associated original file alongside the .rej
               ORIG="${REJ%.rej}"
               if [ -f "$ORIG" ]; then
                 ORIG_DEST="$REJECTS_DIR/${REL%.rej}"
@@ -249,20 +259,14 @@ jobs:
       - name: Generate Build Summary
         if: ${{ always() }}
         run: |
-          # Create build summary file for inclusion in Misc artifact
           echo "# Kernel Build Summary" > build_summary.md
-          
-          # Add build variant header
           echo "## ${{ env.FILE_NAME }}" >> build_summary.md
-          
-          # Add build info
           echo "## Build Information" >> build_summary.md
           echo "- **Android Version**: ${{ inputs.android_version }}" >> build_summary.md
           echo "- **Kernel Version**: ${{ inputs.kernel_version }}.${{ inputs.sub_level }}" >> build_summary.md
           echo "- **BBG**: Installed" >> build_summary.md
           echo "" >> build_summary.md
 
-          # Get KernelSU-Next commit
           if [ -d "$CONFIG/KernelSU-Next" ]; then
             cd "$CONFIG/KernelSU-Next"
             KSUN_COMMIT=$(git rev-parse HEAD)
@@ -272,8 +276,7 @@ jobs:
           else
             echo "- **KernelSU-Next**: not present" >> build_summary.md
           fi
-          
-          # Get Baseband-guard commit
+
           if [ -d "$CONFIG/Baseband-guard" ]; then
             cd "$CONFIG/Baseband-guard"
             BBG_COMMIT=$(git rev-parse HEAD)
@@ -283,8 +286,7 @@ jobs:
           else
             echo "- **Baseband-guard**: not present" >> build_summary.md
           fi
-          
-          # Get SUSFS4KSU commit
+
           if [ -d "$GITHUB_WORKSPACE/susfs4ksu" ]; then
             cd "$GITHUB_WORKSPACE/susfs4ksu"
             SUSFS_COMMIT=$(git rev-parse HEAD)
@@ -295,11 +297,8 @@ jobs:
             echo "- **SUSFS4KSU (v2.1.0)**: not present" >> build_summary.md
           fi
           echo "" >> build_summary.md
-          
-          # Add artifact summary with presence verification
-          echo "## Build Artifacts" >> build_summary.md
 
-          # Verify AnyKernel3 contents - check if kernel Image was actually copied (indicates successful build)
+          echo "## Build Artifacts" >> build_summary.md
           if [ -d "AnyKernel3" ] && [ -f "AnyKernel3/Image" ]; then
             AK3_STATUS="✅"
           else
